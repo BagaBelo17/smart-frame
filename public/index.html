@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ro">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="Rama Foto Inteligenta - Smart Photo Frame Slideshow Application by Atanasiu Stefan, 331AA">
+    <title>Rama Foto Inteligentă — Smart Photo Frame</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+    <!-- ===== SLIDESHOW CONTAINER ===== -->
+    <div id="slideshow-container">
+        <img id="slide-current" class="slide active" src="" alt="Current slide">
+        <img id="slide-next" class="slide" src="" alt="Next slide">
+
+        <!-- No images state -->
+        <div id="no-images-state" class="no-images-state">
+            <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+            </svg>
+            <h2>Nicio imagine încărcată</h2>
+            <p>Deschide setările pentru a selecta un folder cu imagini</p>
+        </div>
+    </div>
+
+    <!-- ===== PROGRESS BAR ===== -->
+    <div id="progress-bar-container">
+        <div id="progress-bar"></div>
+    </div>
+
+    <!-- ===== OVERLAY DATA/ORA ===== -->
+    <div id="overlay" class="overlay">
+        <div id="overlay-time" class="overlay-time">23:19</div>
+        <div id="overlay-date" class="overlay-date">27.04.2026</div>
+    </div>
+
+    <!-- ===== IMAGE COUNTER ===== -->
+    <div id="image-counter" class="image-counter">1 / 5</div>
+
+    <!-- ===== SETTINGS BUTTON ===== -->
+    <button id="settings-btn" class="settings-btn" title="Setări">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+    </button>
+
+    <!-- ===== CONTROL BAR ===== -->
+    <div id="control-bar" class="control-bar">
+        <div class="control-bar-inner">
+            <!-- Audio controls -->
+            <button id="mute-btn" class="control-btn mute-btn" title="Mute/Unmute">
+                <svg id="mute-icon-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
+                </svg>
+                <svg id="mute-icon-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                    <line x1="17" y1="9" x2="23" y2="15" />
+                </svg>
+            </button>
+
+            <div class="control-separator"></div>
+
+            <!-- Navigation controls -->
+            <button id="prev-btn" class="control-btn" title="Imaginea anterioară (←)">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="19 20 9 12 19 4 19 20" />
+                    <line x1="5" y1="19" x2="5" y2="5" />
+                </svg>
+            </button>
+
+            <button id="play-btn" class="control-btn play-btn" title="Play/Pause (Space)">
+                <svg id="play-icon" width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                <svg id="pause-icon" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"
+                    style="display:none;">
+                    <rect x="6" y="4" width="4" height="16" />
+                    <rect x="14" y="4" width="4" height="16" />
+                </svg>
+            </button>
+
+            <button id="next-btn" class="control-btn" title="Imaginea următoare (→)">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="5 4 15 12 5 20 5 4" />
+                    <line x1="19" y1="5" x2="19" y2="19" />
+                </svg>
+            </button>
+
+            <div class="control-separator"></div>
+
+            <!-- Fullscreen -->
+            <button id="fullscreen-btn" class="control-btn" title="Fullscreen (F)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="15 3 21 3 21 9" />
+                    <polyline points="9 21 3 21 3 15" />
+                    <line x1="21" y1="3" x2="14" y2="10" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- ===== SETTINGS PANEL ===== -->
+    <div id="settings-panel" class="settings-panel">
+        <div class="settings-header">
+            <h2>⚙️ Setări</h2>
+            <button id="settings-close" class="settings-close">&times;</button>
+        </div>
+
+        <div class="settings-content">
+            <!-- Slideshow Section -->
+            <div class="settings-section">
+                <h3>🖼️ Slideshow</h3>
+
+                <div class="setting-row">
+                    <label for="slide-interval">Interval afișare</label>
+                    <div class="setting-control">
+                        <input type="range" id="slide-interval" min="1" max="10" value="5" step="1">
+                        <span id="slide-interval-value" class="setting-value">5s</span>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label for="transition-speed">Viteză tranziție</label>
+                    <div class="setting-control">
+                        <input type="range" id="transition-speed" min="0.5" max="3" value="1" step="0.5">
+                        <span id="transition-speed-value" class="setting-value">1.0s</span>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label for="transition-type">Tip tranziție</label>
+                    <div class="setting-control">
+                        <select id="transition-type">
+                            <option value="fade">Fade</option>
+                            <option value="slide-left">Slide Left</option>
+                            <option value="slide-right">Slide Right</option>
+                            <option value="zoom">Zoom</option>
+                            <option value="blur">Blur</option>
+                            <option value="none">Fără tranziție</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label for="fit-mode">Mod afișare</label>
+                    <div class="setting-control">
+                        <select id="fit-mode">
+                            <option value="cover">Cover (umple ecranul)</option>
+                            <option value="contain">Contain (toată imaginea)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label for="shuffle-toggle">Ordine aleatorie</label>
+                    <div class="setting-control">
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="shuffle-toggle">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label for="kenburns-toggle">Zoom In</label>
+                    <div class="setting-control">
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="kenburns-toggle">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Overlay Section -->
+            <div class="settings-section">
+                <h3>🕐 Overlay</h3>
+
+                <div class="setting-row">
+                    <label for="overlay-toggle">Afișare oră/dată</label>
+                    <div class="setting-control">
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="overlay-toggle" checked>
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label for="time-format">Format oră</label>
+                    <div class="setting-control">
+                        <select id="time-format">
+                            <option value="24h">24 ore</option>
+                            <option value="12h">12 ore (AM/PM)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Folder Section -->
+            <div class="settings-section">
+                <h3>📁 Sursă Imagini</h3>
+
+                <div class="setting-row folder-row">
+                    <label>Folder curent</label>
+                    <div class="folder-display">
+                        <span id="current-folder-path" class="folder-path">./photos</span>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <button id="folder-browse-btn" class="btn-browse">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                        </svg>
+                        Browse...
+                    </button>
+                </div>
+            </div>
+
+            <!-- Google Drive Section -->
+            <div class="settings-section">
+                <h3>☁️ Google Drive</h3>
+
+                <div id="drive-not-configured" class="drive-status">
+                    <p class="drive-info">Conectează-te la Google Drive pentru a sincroniza imagini din cloud.</p>
+                    <button id="drive-auth-btn" class="btn-drive">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M7.71 3.5L1.15 15l3.44 5.96h6.57L17.73 9.5 11.15 3.5H7.71zm.57 1.73h2.72l5.3 5.27-4.25 7.36H6.59l-2.3-3.98L7.71 5.5l.57-.27z" />
+                        </svg>
+                        Conectează Google Drive
+                    </button>
+                    
+                    <div id="drive-code-section" style="display:none; margin-top: 15px;">
+                        <label for="drive-code-input" style="font-size: 12px; color: var(--text-muted); margin-bottom: 5px; display: block;">2. Lipește codul copiat aici:</label>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="text" id="drive-code-input" placeholder="Lipește codul aici..." style="flex: 1; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 6px 10px; color: white;">
+                            <button id="drive-code-submit" style="background: var(--accent); border: none; border-radius: 4px; color: white; padding: 0 15px; cursor: pointer;">OK</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="drive-configured" class="drive-status" style="display:none;">
+                    <div class="drive-connected">
+                        <span class="drive-badge">✅ Conectat</span>
+                        <button id="drive-logout-btn" class="btn-drive btn-logout">
+                            Deconectează
+                        </button>
+                    </div>
+
+                    <div class="setting-row folder-row">
+                        <label for="drive-link-input">Link folder Drive</label>
+                        <div class="setting-control folder-control">
+                            <input type="text" id="drive-link-input" placeholder="Lipește link-ul folderului Google Drive...">
+                        </div>
+                    </div>
+
+                    <button id="drive-sync-btn" class="btn-drive btn-sync">
+                        🔄 Sync Acum
+                    </button>
+
+                    <div class="setting-row" style="margin-top: 12px;">
+                        <label for="drive-autosync-toggle">Auto-Sync (10s)</label>
+                        <div class="setting-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="drive-autosync-toggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="drive-sync-info">
+                        <span id="drive-sync-status">Niciun sync efectuat</span>
+                        <span id="drive-folder-name"></span>
+                        <span id="drive-files-count"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Audio Section -->
+            <div class="settings-section">
+                <h3>🎵 Muzică de Fundal</h3>
+
+                <div class="setting-row">
+                    <label for="audio-toggle">Activare muzică</label>
+                    <div class="setting-control">
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="audio-toggle">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label for="audio-volume">Volum</label>
+                    <div class="setting-control">
+                        <input type="range" id="audio-volume" min="0" max="100" value="50" step="1">
+                        <span id="audio-volume-value" class="setting-value">50%</span>
+                    </div>
+                </div>
+
+                <div class="audio-info">
+                    <p class="drive-info">Adaugă fișiere audio (.mp3, .wav, .ogg) în folderul <strong>music/</strong>
+                        pentru a le reda ca muzică de fundal.</p>
+                    <div id="audio-file-list" class="audio-file-list"></div>
+                </div>
+            </div>
+
+
+        </div>
+    </div>
+
+    <!-- ===== SETTINGS OVERLAY (backdrop) ===== -->
+    <div id="settings-backdrop" class="settings-backdrop"></div>
+
+    <!-- ===== HIDDEN AUDIO PLAYER ===== -->
+    <audio id="bg-audio" loop></audio>
+
+    <!-- ===== JS MODULES ===== -->
+    <script src="js/overlay.js"></script>
+    <script src="js/slideshow.js"></script>
+    <script src="js/controls.js"></script>
+    <script src="js/settings.js"></script>
+    <script src="js/drive.js"></script>
+    <script src="js/app.js"></script>
+</body>
+
+</html>

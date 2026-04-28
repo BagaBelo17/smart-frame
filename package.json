@@ -1,0 +1,20 @@
+{
+  "name": "rama-foto-inteligenta",
+  "version": "1.0.0",
+  "description": "Rama Foto Inteligenta - Smart Photo Frame Slideshow Application",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "author": "Atanasiu Stefan - 331AA",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.21.0",
+    "chokidar": "^3.6.0",
+    "googleapis": "^144.0.0",
+    "dotenv": "^16.4.5",
+    "cors": "^2.8.5",
+    "open": "^10.1.0"
+  }
+}
