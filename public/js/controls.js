@@ -34,13 +34,8 @@ const Controls = (() => {
     function onMute() {
         isMuted = !isMuted;
         const audio = document.getElementById('bg-audio');
-        
-        if (isMuted) {
-            audio.pause();
-        } else {
-            audio.play().catch(() => {});
-        }
-        
+        audio.muted = isMuted;
+
         muteBtn.classList.toggle('muted', isMuted);
         muteIconOn.style.display = isMuted ? 'none' : 'block';
         muteIconOff.style.display = isMuted ? 'block' : 'none';

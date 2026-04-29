@@ -20,13 +20,21 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// --- Paths (env vars set by electron-main.js in packaged builds) ---
+// PHOTOS_DIR / MUSIC_DIR / BROWSE_SCRIPT → app.asar.unpacked/ (real disk)
+// DRIVE_CACHE_DIR → userData/ (writable in all install scenarios)
+const PHOTOS_DIR      = process.env.PHOTOS_DIR      || path.join(__dirname, 'photos');
+const MUSIC_DIR       = process.env.MUSIC_DIR        || path.join(__dirname, 'music');
+const BROWSE_SCRIPT   = process.env.BROWSE_SCRIPT    || path.join(__dirname, 'browse-folder.ps1');
+const DRIVE_CACHE_DIR = process.env.DRIVE_CACHE_DIR  || path.join(__dirname, 'drive-cache');
+
 // --- State ---
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
 const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.m4a', '.flac', '.aac'];
-let currentFolder = path.join(__dirname, 'photos');
+let currentFolder = PHOTOS_DIR;
 let imageList = [];
 let watcher = null;
-const driveSync = new DriveSync(path.join(__dirname, 'drive-cache'));
+const driveSync = new DriveSync(DRIVE_CACHE_DIR);
 
 // --- Utilities ---
 function isImageFile(filename) {
@@ -37,6 +45,13 @@ function isImageFile(filename) {
 function isAudioFile(filename) {
     const ext = path.extname(filename).toLowerCase();
     return AUDIO_EXTENSIONS.includes(ext);
+}
+
+// Prevent path traversal: ensure resolved filePath stays inside baseDir
+function isSafePath(filePath, baseDir) {
+    const resolvedBase = path.resolve(baseDir) + path.sep;
+    const resolvedFile = path.resolve(filePath);
+    return resolvedFile.startsWith(resolvedBase) || resolvedFile === path.resolve(baseDir);
 }
 
 function scanFolder(folderPath) {
@@ -139,11 +154,11 @@ app.get('/api/images', (req, res) => {
 app.get('/api/images/:filename', (req, res) => {
     const filename = decodeURIComponent(req.params.filename);
     const filePath = path.join(currentFolder, filename);
-    
-    if (!fs.existsSync(filePath) || !isImageFile(filename)) {
+
+    if (!isSafePath(filePath, currentFolder) || !fs.existsSync(filePath) || !isImageFile(filename)) {
         return res.status(404).json({ error: 'Image not found' });
     }
-    
+
     res.sendFile(filePath);
 });
 
@@ -151,18 +166,19 @@ app.get('/api/images/:filename', (req, res) => {
 app.get('/api/drive-images/:folder/:filename', (req, res) => {
     const folder = decodeURIComponent(req.params.folder);
     const filename = decodeURIComponent(req.params.filename);
-    const filePath = path.join(__dirname, 'drive-cache', folder, filename);
-    
-    if (!fs.existsSync(filePath) || !isImageFile(filename)) {
+    const driveCache = DRIVE_CACHE_DIR;
+    const filePath = path.join(driveCache, folder, filename);
+
+    if (!isSafePath(filePath, driveCache) || !fs.existsSync(filePath) || !isImageFile(filename)) {
         return res.status(404).json({ error: 'Image not found' });
     }
-    
+
     res.sendFile(filePath);
 });
 
 // Get audio files from music folder
 app.get('/api/audio', (req, res) => {
-    const musicFolder = path.join(__dirname, 'music');
+    const musicFolder = MUSIC_DIR;
     const audioFiles = scanAudioFiles(musicFolder);
     res.json({ audio: audioFiles });
 });
@@ -170,13 +186,13 @@ app.get('/api/audio', (req, res) => {
 // Serve an audio file from music folder
 app.get('/api/audio/:filename', (req, res) => {
     const filename = decodeURIComponent(req.params.filename);
-    const musicFolder = path.join(__dirname, 'music');
+    const musicFolder = MUSIC_DIR;
     const filePath = path.join(musicFolder, filename);
-    
-    if (!fs.existsSync(filePath) || !isAudioFile(filename)) {
+
+    if (!isSafePath(filePath, musicFolder) || !fs.existsSync(filePath) || !isAudioFile(filename)) {
         return res.status(404).json({ error: 'Audio file not found' });
     }
-    
+
     res.sendFile(filePath);
 });
 
@@ -210,9 +226,9 @@ app.get('/api/settings/folder', (req, res) => {
 });
 
 // Browse folder (native Windows dialog)
-app.get('/api/browse-folder', (req, res) => {
+app.post('/api/browse-folder', (req, res) => {
     try {
-        const scriptPath = path.join(__dirname, 'browse-folder.ps1');
+        const scriptPath = BROWSE_SCRIPT;
         const selected = execSync(
             `powershell -STA -NoProfile -ExecutionPolicy Bypass -File "${scriptPath}"`,
             { encoding: 'utf8', timeout: 120000 }
@@ -232,47 +248,15 @@ app.get('/api/browse-folder', (req, res) => {
 
 // --- Google Drive Routes ---
 
-// Get auth URL
-app.get('/api/drive/auth-url', (req, res) => {
-    try {
-        const url = driveSync.getAuthUrl();
-        res.json({ url });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// Handle auth callback
-app.post('/api/drive/auth-callback', async (req, res) => {
-    const { code } = req.body;
-    try {
-        await driveSync.handleAuthCode(code);
-        res.json({ success: true });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// Check auth status
+// Sync status
 app.get('/api/drive/status', (req, res) => {
     res.json({
-        authenticated: driveSync.isAuthenticated(),
         syncing: driveSync.isSyncing,
         lastSync: driveSync.lastSync,
         filesDownloaded: driveSync.filesDownloaded,
         totalCachedFiles: driveSync.totalCachedFiles,
         folderName: driveSync.currentFolderName
     });
-});
-
-// Logout from Google Drive locally by removing the saved OAuth token
-app.post('/api/drive/logout', (req, res) => {
-    try {
-        driveSync.logout();
-        res.json({ success: true, authenticated: false });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
 });
 
 // Sync from link — extract folder ID from URL and sync
@@ -304,7 +288,7 @@ app.get('/api/drive/sync-status', (req, res) => {
 // --- Start Server ---
 startWatcher(currentFolder);
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log('');
     console.log('╔═══════════════════════════════════════════════════╗');
     console.log('║       🖼️  Rama Foto Inteligentă                   ║');
@@ -316,3 +300,5 @@ app.listen(PORT, () => {
     console.log('╚═══════════════════════════════════════════════════╝');
     console.log('');
 });
+
+module.exports = { server, app };

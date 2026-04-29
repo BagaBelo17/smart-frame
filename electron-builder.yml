@@ -1,0 +1,45 @@
+appId: com.smartframe.app
+productName: Smart Frame
+copyright: Atanasiu Stefan
+
+# asar bundles the app JS/node_modules into a single archive for faster startup.
+# Files that need real-disk access (chokidar watches, PowerShell execution,
+# writable drive-cache) are handled via asarUnpack or redirected to userData.
+asar: true
+asarUnpack:
+  - browse-folder.ps1    # PowerShell cannot execute from inside an asar archive
+  - photos/**/*          # chokidar.watch needs real FS paths (not virtual asar paths)
+  - music/**/*           # audio files served with res.sendFile from real disk
+
+files:
+  - "**/*"
+  - "!.git/**"
+  - "!.gitignore"
+  - "!.env*"
+  - "!scripts/**"
+  - "!Documentatie_*"
+  - "!node_modules/.cache/**"
+  - "!drive-cache/**"   # populated at runtime to userData, not bundled
+
+directories:
+  output: dist
+  buildResources: build  # icon.ico lives here
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/icon.ico
+
+nsis:
+  oneClick: false
+  perMachine: false              # per-user install → %LocalAppData%\Programs (no admin needed)
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Smart Frame
+
+portable:
+  artifactName: "${productName}-${version}-portable.exe"
