@@ -2,19 +2,27 @@
   "name": "rama-foto-inteligenta",
   "version": "1.0.0",
   "description": "Rama Foto Inteligenta - Smart Photo Frame Slideshow Application",
-  "main": "server.js",
+  "main": "electron-main.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "electron": "electron .",
+    "electron:dev": "electron . --inspect",
+    "pack": "electron-builder --dir",
+    "dist:win": "electron-builder --win",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true}); console.log('Cleaned dist/');\""
   },
   "author": "Atanasiu Stefan - 331AA",
   "license": "ISC",
   "dependencies": {
     "express": "^4.21.0",
     "chokidar": "^3.6.0",
-    "googleapis": "^144.0.0",
     "dotenv": "^16.4.5",
     "cors": "^2.8.5",
     "open": "^10.1.0"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^24.0.0"
   }
 }

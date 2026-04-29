@@ -121,35 +121,6 @@ const Settings = (() => {
         backdrop.classList.remove('visible');
     }
 
-    // --- Folder Change ---
-    async function applyFolder() {
-        const folderPath = folderInput.value.trim();
-        if (!folderPath) return;
-
-        try {
-            const res = await fetch('/api/settings/folder', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ folder: folderPath })
-            });
-            const data = await res.json();
-
-            if (data.success) {
-                current.folderPath = folderPath;
-                currentFolderPath.textContent = folderPath;
-                folderInput.value = '';
-                save();
-
-                // Refresh images
-                document.dispatchEvent(new CustomEvent('folderChanged'));
-            } else {
-                alert('Eroare: ' + (data.error || 'Folder invalid'));
-            }
-        } catch (err) {
-            alert('Eroare la conectarea cu serverul: ' + err.message);
-        }
-    }
-
     // --- Reset ---
     function resetSettings() {
         if (!confirm('Ești sigur că vrei să resetezi toate setările?')) return;
@@ -258,7 +229,7 @@ const Settings = (() => {
             folderBrowseBtn.textContent = 'Se deschide...';
             folderBrowseBtn.disabled = true;
             try {
-                const res = await fetch('/api/browse-folder');
+                const res = await fetch('/api/browse-folder', { method: 'POST' });
                 const data = await res.json();
                 if (data.success) {
                     current.folderPath = data.folder;

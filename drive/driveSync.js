@@ -1,157 +1,200 @@
 // ==============================================================================
-// Google Drive Sync Module
-// Descarca imagini din Google Drive intr-un folder local cache
+// Google Drive Sync — Public Folder Download
+// Works with any Google account. No API key or OAuth required.
+// The Drive folder must be shared as "Anyone with the link can view".
 // ==============================================================================
 
-const { google } = require('googleapis');
+const https = require('https');
+const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const SCOPES = ['https://www.googleapis.com/auth/drive.readonly'];
-const TOKEN_PATH = path.join(__dirname, '..', 'drive-token.json');
-const CREDENTIALS_PATH = path.join(__dirname, '..', 'credentials.json');
+const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
 
 class DriveSync {
     constructor(cacheFolder) {
         this.cacheFolder = cacheFolder;
-        this.oAuth2Client = null;
-        this.drive = null;
         this.isSyncing = false;
         this.lastSync = null;
         this.filesDownloaded = 0;
         this.totalCachedFiles = 0;
         this.currentFolderName = '';
-        this._initClient();
     }
 
-    _initClient() {
-        try {
-            if (fs.existsSync(CREDENTIALS_PATH)) {
-                const credentials = JSON.parse(fs.readFileSync(CREDENTIALS_PATH, 'utf8'));
-                const { client_secret, client_id, redirect_uris } = credentials.installed || credentials.web || {};
-                
-                if (client_id && client_secret) {
-                    this.oAuth2Client = new google.auth.OAuth2(
-                        client_id,
-                        client_secret,
-                        redirect_uris ? redirect_uris[0] : 'http://localhost:3000/api/drive/callback'
-                    );
-
-                    // Try to load saved token
-                    if (fs.existsSync(TOKEN_PATH)) {
-                        const token = JSON.parse(fs.readFileSync(TOKEN_PATH, 'utf8'));
-                        this.oAuth2Client.setCredentials(token);
-                        this.drive = google.drive({ version: 'v3', auth: this.oAuth2Client });
-                        console.log('🔗 Google Drive: Authenticated from saved token');
-                    }
-                }
-            } else {
-                console.log('📝 Google Drive: No credentials.json found. Drive sync disabled.');
-                console.log('   To enable, create a project at https://console.cloud.google.com/');
-                console.log('   Enable Drive API, create OAuth2 credentials, and save as credentials.json');
-            }
-        } catch (err) {
-            console.log('⚠️  Google Drive init error:', err.message);
-        }
-    }
-
-    getAuthUrl() {
-        if (!this.oAuth2Client) {
-            throw new Error('Google Drive credentials not configured. Place credentials.json in project root.');
-        }
-        return this.oAuth2Client.generateAuthUrl({
-            access_type: 'offline',
-            scope: SCOPES,
-            prompt: 'consent'
-        });
-    }
-
-    async handleAuthCode(code) {
-        if (!this.oAuth2Client) {
-            throw new Error('Google Drive credentials not configured.');
-        }
-        const { tokens } = await this.oAuth2Client.getToken(code);
-        this.oAuth2Client.setCredentials(tokens);
-        this.drive = google.drive({ version: 'v3', auth: this.oAuth2Client });
-        
-        // Save token for future use
-        fs.writeFileSync(TOKEN_PATH, JSON.stringify(tokens));
-        console.log('✅ Google Drive: Successfully authenticated and token saved');
-    }
-
+    // Always "authenticated" — no credentials needed for public folders
     isAuthenticated() {
-        return this.drive !== null;
+        return true;
     }
 
-    logout() {
-        if (fs.existsSync(TOKEN_PATH)) {
-            fs.unlinkSync(TOKEN_PATH);
-        }
-
-        if (this.oAuth2Client) {
-            this.oAuth2Client.setCredentials({});
-        }
-
-        this.drive = null;
-        this.isSyncing = false;
-        this.lastSync = null;
-        this.filesDownloaded = 0;
-        this.totalCachedFiles = 0;
-        this.currentFolderName = '';
-        console.log('Google Drive: Logged out and local token removed');
-    }
-
-    // Extract folder ID from a Google Drive link or raw ID
+    // Extract folder ID from a Google Drive share link or raw ID
     static extractFolderId(input) {
         if (!input) return null;
         input = input.trim();
-
-        // Pattern: https://drive.google.com/drive/folders/FOLDER_ID?...
+        // https://drive.google.com/drive/folders/FOLDER_ID?...
         const match = input.match(/\/folders\/([a-zA-Z0-9_-]+)/);
         if (match) return match[1];
-
-        // Pattern: https://drive.google.com/drive/u/0/folders/FOLDER_ID
-        const match2 = input.match(/folders\/([a-zA-Z0-9_-]+)/);
-        if (match2) return match2[1];
-
-        // If it looks like a raw ID (no slashes, reasonable length)
-        if (/^[a-zA-Z0-9_-]{10,}$/.test(input)) return input;
-
+        // Raw ID — long alphanumeric string
+        if (/^[a-zA-Z0-9_-]{25,}$/.test(input)) return input;
         return null;
     }
 
-    // Get folder name from folder ID
-    async getFolderName(folderId) {
-        if (!this.drive) throw new Error('Not authenticated');
-        try {
-            const response = await this.drive.files.get({
-                fileId: folderId,
-                fields: 'name'
-            });
-            return response.data.name || folderId;
-        } catch (err) {
-            console.warn('Could not get folder name:', err.message);
-            return folderId;
-        }
-    }
-
-    // Get the local cache path for a specific folder
+    // Get the local cache path for a folder name (sanitized)
     getCachePath(folderName) {
-        return path.join(this.cacheFolder, folderName || 'default');
+        const safeName = path.basename(folderName || 'default') || 'default';
+        return path.join(this.cacheFolder, safeName);
     }
 
-    // Count cached files
+    // Count locally cached image files
     countCachedFiles(folderName) {
         const cachePath = this.getCachePath(folderName);
         if (!fs.existsSync(cachePath)) return 0;
-        const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
         return fs.readdirSync(cachePath)
             .filter(f => IMAGE_EXTENSIONS.includes(path.extname(f).toLowerCase()))
             .length;
     }
 
+    // Low-level HTTP(S) GET with redirect following (returns text body)
+    _fetchText(url, maxRedirects = 5) {
+        return new Promise((resolve, reject) => {
+            const doRequest = (targetUrl, remaining) => {
+                if (remaining <= 0) return reject(new Error('Too many redirects'));
+                const parsedUrl = new URL(targetUrl);
+                const lib = parsedUrl.protocol === 'https:' ? https : http;
+                const options = {
+                    hostname: parsedUrl.hostname,
+                    port: parsedUrl.port || (parsedUrl.protocol === 'https:' ? 443 : 80),
+                    path: parsedUrl.pathname + parsedUrl.search,
+                    method: 'GET',
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                        'Accept-Language': 'en-US,en;q=0.5',
+                    }
+                };
+                const req = lib.request(options, (res) => {
+                    if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+                        const next = new URL(res.headers.location, targetUrl).href;
+                        res.resume(); // drain
+                        return doRequest(next, remaining - 1);
+                    }
+                    const chunks = [];
+                    res.on('data', c => chunks.push(c));
+                    res.on('end', () => resolve({
+                        statusCode: res.statusCode,
+                        headers: res.headers,
+                        body: Buffer.concat(chunks).toString('utf8')
+                    }));
+                    res.on('error', reject);
+                });
+                req.on('error', reject);
+                req.setTimeout(30000, () => { req.destroy(); reject(new Error('Timeout fetching ' + targetUrl)); });
+                req.end();
+            };
+            doRequest(url, maxRedirects);
+        });
+    }
+
+    // Download binary file (image) to destPath, handling Drive's virus-scan confirmation
+    _downloadBinary(url, destPath, maxRedirects = 8) {
+        return new Promise((resolve, reject) => {
+            const doRequest = (targetUrl, remaining) => {
+                if (remaining <= 0) return reject(new Error('Too many redirects'));
+                const parsedUrl = new URL(targetUrl);
+                const lib = parsedUrl.protocol === 'https:' ? https : http;
+                const options = {
+                    hostname: parsedUrl.hostname,
+                    port: parsedUrl.port || (parsedUrl.protocol === 'https:' ? 443 : 80),
+                    path: parsedUrl.pathname + parsedUrl.search,
+                    method: 'GET',
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                        'Accept': 'image/*,*/*;q=0.8',
+                    }
+                };
+                const req = lib.request(options, (res) => {
+                    if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+                        const next = new URL(res.headers.location, targetUrl).href;
+                        res.resume();
+                        return doRequest(next, remaining - 1);
+                    }
+
+                    const ct = res.headers['content-type'] || '';
+
+                    // If we got HTML, this is Google's virus-scan confirmation page
+                    if (ct.includes('text/html')) {
+                        const chunks = [];
+                        res.on('data', c => chunks.push(c));
+                        res.on('end', () => {
+                            const html = Buffer.concat(chunks).toString('utf8');
+                            // Extract the confirmation token from the warning page
+                            const confirmMatch = html.match(/confirm=([a-zA-Z0-9_-]+)/);
+                            if (confirmMatch) {
+                                const confirmUrl = new URL(targetUrl);
+                                confirmUrl.searchParams.set('confirm', confirmMatch[1]);
+                                return doRequest(confirmUrl.href, remaining - 1);
+                            }
+                            reject(new Error('Got HTML instead of file data (folder may be private or file deleted)'));
+                        });
+                        res.on('error', reject);
+                        return;
+                    }
+
+                    // Stream binary data to file
+                    const dest = fs.createWriteStream(destPath);
+                    res.pipe(dest);
+                    dest.on('finish', resolve);
+                    dest.on('error', reject);
+                    res.on('error', reject);
+                });
+                req.on('error', reject);
+                req.setTimeout(120000, () => { req.destroy(); reject(new Error('Download timeout')); });
+                req.end();
+            };
+            doRequest(url, maxRedirects);
+        });
+    }
+
+    // List image files in a public Google Drive folder using embeddedfolderview
+    async listFolderImages(folderId) {
+        const url = `https://drive.google.com/embeddedfolderview?id=${folderId}&sort=2&direction=a&chrome=false`;
+        const { statusCode, body } = await this._fetchText(url);
+
+        if (statusCode !== 200) {
+            throw new Error(`HTTP ${statusCode} fetching folder. Make sure it's shared as "Anyone with the link can view".`);
+        }
+
+        // Detect sign-in redirect (private folder)
+        if (body.includes('accounts.google.com') || body.includes('ServiceLogin') || body.includes('Sign in')) {
+            throw new Error('This folder is private. In Google Drive, right-click the folder → Share → set to "Anyone with the link can view".');
+        }
+
+        // Extract folder name from page title
+        const titleMatch = body.match(/<title>([^<]*)<\/title>/i);
+        const folderName = (titleMatch
+            ? titleMatch[1].replace(/\s*[-–]\s*Google\s*Drive\s*$/i, '').trim()
+            : '') || folderId;
+
+        // Extract file IDs from links: href="https://drive.google.com/file/d/FILE_ID/view..."
+        const fileIds = [...body.matchAll(/href="https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{20,})\/view/g)]
+            .map(m => m[1]);
+
+        // Extract filenames from entry title divs
+        const fileNames = [...body.matchAll(/<div[^>]+class="flip-entry-title"[^>]*>([^<]+)<\/div>/g)]
+            .map(m => m[1].trim());
+
+        const count = Math.min(fileIds.length, fileNames.length);
+        const files = [];
+        for (let i = 0; i < count; i++) {
+            const name = fileNames[i];
+            if (IMAGE_EXTENSIONS.includes(path.extname(name).toLowerCase())) {
+                files.push({ id: fileIds[i], name });
+            }
+        }
+
+        return { folderName, files };
+    }
+
     async syncFolder(folderId) {
-        if (!this.drive) throw new Error('Not authenticated with Google Drive');
         if (this.isSyncing) return { message: 'Sync already in progress', syncing: true };
         if (!folderId) throw new Error('No folder ID provided');
 
@@ -159,68 +202,33 @@ class DriveSync {
         let downloaded = 0;
 
         try {
-            // Get folder name for local directory
-            const folderName = await this.getFolderName(folderId);
+            const { folderName, files } = await this.listFolderImages(folderId);
             this.currentFolderName = folderName;
-            const localFolder = this.getCachePath(folderName);
 
-            // Ensure local folder exists
+            const localFolder = this.getCachePath(folderName);
             if (!fs.existsSync(localFolder)) {
                 fs.mkdirSync(localFolder, { recursive: true });
             }
 
-            // Query: images inside this folder
-            const query = `mimeType contains 'image/' and trashed=false and '${folderId}' in parents`;
+            const existingFiles = new Set(fs.readdirSync(localFolder));
+            console.log(`🔄 Drive Sync: Found ${files.length} images in "${folderName}"`);
 
-            const response = await this.drive.files.list({
-                q: query,
-                fields: 'files(id, name, mimeType, size, modifiedTime)',
-                orderBy: 'modifiedTime desc',
-                pageSize: 200
-            });
+            for (const file of files) {
+                const safeFilename = path.basename(file.name);
+                if (!safeFilename) continue;
+                if (existingFiles.has(safeFilename)) continue; // already cached
 
-            const cloudFiles = response.data.files || [];
-            console.log(`🔄 Drive Sync: Found ${cloudFiles.length} images in "${folderName}"`);
+                const localPath = path.join(localFolder, safeFilename);
+                const downloadUrl = `https://drive.google.com/uc?export=download&id=${file.id}`;
 
-            // Check which files we already have
-            const existingFiles = fs.existsSync(localFolder) 
-                ? new Set(fs.readdirSync(localFolder)) 
-                : new Set();
-
-            for (const file of cloudFiles) {
-                const localPath = path.join(localFolder, file.name);
-                
-                // Skip if already exists with same size
-                if (existingFiles.has(file.name)) {
-                    try {
-                        const localStats = fs.statSync(localPath);
-                        if (file.size && localStats.size === parseInt(file.size)) {
-                            continue;
-                        }
-                    } catch (e) {
-                        // File might have been deleted, re-download
-                    }
-                }
-
-                // Download
                 try {
-                    const dest = fs.createWriteStream(localPath);
-                    const dlResponse = await this.drive.files.get(
-                        { fileId: file.id, alt: 'media' },
-                        { responseType: 'stream' }
-                    );
-
-                    await new Promise((resolve, reject) => {
-                        dlResponse.data
-                            .on('end', resolve)
-                            .on('error', reject)
-                            .pipe(dest);
-                    });
-
+                    await this._downloadBinary(downloadUrl, localPath);
                     downloaded++;
                     console.log(`  📥 Downloaded: ${file.name}`);
                 } catch (dlErr) {
                     console.error(`  ❌ Failed to download ${file.name}:`, dlErr.message);
+                    // Remove partial file if it exists
+                    if (fs.existsSync(localPath)) fs.unlinkSync(localPath);
                 }
             }
 
@@ -232,7 +240,8 @@ class DriveSync {
             return {
                 success: true,
                 folderName,
-                totalCloudFiles: cloudFiles.length,
+                localPath: localFolder,
+                totalCloudFiles: files.length,
                 totalCachedFiles: this.totalCachedFiles,
                 newDownloaded: downloaded,
                 lastSync: this.lastSync
